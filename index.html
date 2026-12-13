@@ -137,12 +137,126 @@
     font-size: 14px;
     font-weight: bold;
   }
+  .echo-panel {
+    width: 100%;
+    max-width: 760px;
+    margin-top: 12px;
+    padding: 14px 16px;
+    background: #0f1520;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    position: sticky;
+    bottom: 8px;
+    z-index: 5;
+    box-shadow: 0 -6px 24px rgba(0,0,0,0.55);
+  }
+  .echo-inline {
+    margin: 4px 0 18px;
+    padding: 10px 14px;
+    border-left: 2px solid var(--gold);
+    background: rgba(230,200,122,0.05);
+    border-radius: 0 6px 6px 0;
+    font-size: 15px;
+  }
+  .para {
+    margin: 0 0 1em;
+    padding: 2px 0 2px 10px;
+    border-left: 2px solid transparent;
+    cursor: pointer;
+    white-space: pre-wrap;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .para:hover { border-left-color: var(--dim); }
+  .para.active {
+    border-left-color: var(--gold);
+    background: rgba(230,200,122,0.04);
+  }
+  .echo-inline .echo-said {
+    color: var(--dim);
+    font-size: 13px;
+    margin-bottom: 6px;
+  }
+  .echo-inline .echo-reply {
+    color: var(--fg);
+    white-space: pre-wrap;
+  }
+  .echo-inline .echo-reply.book-page {
+    margin-top: 8px;
+    padding: 12px 14px;
+    background: #cbbf9f;
+    color: #241f14;
+    border-radius: 4px;
+    box-shadow: inset 0 0 24px rgba(90,70,35,0.22);
+    white-space: pre-wrap;
+  }
+  .echo-inline .echo-reply.book-page::before {
+    content: "天書 · 空白頁";
+    display: block;
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: #6f6040;
+    margin-bottom: 6px;
+  }
+  .echo-hint {
+    font-size: 13px;
+    color: var(--dim);
+    margin-bottom: 8px;
+    letter-spacing: 1px;
+  }
+  .echo-hint b { color: var(--accent); font-weight: normal; }
+  .echo-row { display: flex; gap: 8px; }
+  .echo-row input {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 12px;
+    background: #1a2230;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--fg);
+    font-family: inherit;
+    font-size: 15px;
+  }
+  .echo-row input:focus { outline: none; border-color: var(--accent); }
+  .echo-row button {
+    padding: 10px 18px;
+    background: transparent;
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .echo-row button:hover { background: rgba(230,200,122,0.12); }
+  .echo-log { margin-top: 10px; }
+  .echo-item {
+    margin-top: 10px;
+    padding: 12px 14px;
+    border-left: 2px solid var(--gold);
+    background: rgba(230,200,122,0.04);
+    border-radius: 0 6px 6px 0;
+  }
+  .echo-said { color: var(--dim); font-size: 13px; margin-bottom: 6px; }
+  .echo-reply { color: var(--fg); white-space: pre-wrap; }
+  @media (max-width: 520px) {
+    .echo-row { flex-direction: column; }
+    .echo-row button { width: 100%; }
+  }
   .fade { animation: fadein 0.6s; }
   @keyframes fadein { from { opacity: 0; transform: translateY(6px);} to { opacity:1; transform:none;} }
 </style>
 </head>
 <body>
 <div class="stage" id="stage"></div>
+<div class="echo-panel">
+  <div class="echo-hint" id="echoHint">點一段文字，再對著天書問一句。它會在空白頁上回答你。<b>同一句話，不一定得到同一個回答。</b></div>
+  <div class="echo-row">
+    <input id="echoInput" type="text" maxlength="60" placeholder="對著天書問一句">
+    <button type="button" id="echoSend">寫下</button>
+  </div>
+  <div class="echo-log" id="echoLog"></div>
+</div>
 <script>
 const stage = document.getElementById('stage');
 const bookEntries = [];
@@ -153,6 +267,7 @@ function render(html) {
   stage.classList.remove('fade');
   void stage.offsetWidth;
   stage.classList.add('fade');
+  bindParagraphs();
 }
 
 function addBookEntry(text) {
@@ -174,6 +289,7 @@ function showInv() {
   if (inventory.riftSeen) items.push('已窺視時光裂隙');
   if (inventory.explored) items.push('已探索遺跡');
   if (inventory.sealed > 0) items.push(`已封印 ${inventory.sealed} 件`);
+  if (inventory.echoes > 0) items.push(`回聲 ${inventory.echoes} 次`);
   return `<div class="inv"><b>背包：</b>${items.join(' · ')}</div>`;
 }
 
@@ -195,9 +311,32 @@ function sceneIntro() {
 
 但你不會立刻開始。你要先走進去，用腳丈量這片土地，用眼睛確認那些痕跡，然後才決定第一筆記在哪裡。</div>
     <button class="choice" onclick="sceneEnter()">走進戰場</button>
+    <button class="choice" onclick="sceneEdge()">先在邊緣觀察</button>
   `);
 }
 
+function sceneEdge() {
+  render(`
+    <h1>時光師</h1>
+    <div class="subtitle">文字互動體驗</div>
+    <div class="act-title">第一幕 · 邊緣</div>
+    <div class="text">你沒有立刻走進去。你站在邊緣，讓風把戰場的氣味送過來。
+
+從這裡看，整片戰場像一幅被撕碎的畫。遠處的天空裂痕在光線下閃著微光，像一道永遠不會癒合的傷口。地上的焦土延伸到視線的盡頭，中間散落著各種殘骸——有的 recognizable，有的已經完全變了形，看不出原本是什麼。
+
+你拿出天書，翻到第一頁。空白。墨筆在你指間微微發熱，像是在催你開始。
+
+但你還不想記。你知道第一筆很重要——它是這片戰場在天書裡的第一個印象，會影響後面所有的記錄。所以你要先看清楚，再決定從哪裡下筆。
+
+你沿著戰場的邊緣走了一段。戰場的形狀比你想象的更不規則——不是一個整齊的圓或方，而是像被什麼東西從中間炸開，碎片向四面八方飛散。有些碎片很大，大到像一棟房子；有些小到像石子。
+
+你在邊緣找到一塊比較完整的石碑。石碑上刻著字，但字跡已經被風沙磨得模糊。你辨認了一會兒，只能看出幾個字：「……之戰……勝……敗……」
+
+你決定走進去，用腳丈量這片土地。</div>
+    ${showInv()}
+    <button class="choice" onclick="sceneEnter()">走進戰場</button>
+  `);
+}
 function sceneEnter() {
   render(`
     <h1>時光師</h1>
@@ -525,6 +664,262 @@ function sceneEnd() {
     <div class="restart"><button type="button" onclick="window.location.reload()">重新體驗</button></div>
   `);
 }
+
+// ==================== 回聲：任何一刻，說出心裡那句話 ====================
+const echoInput = document.getElementById('echoInput');
+const echoSend = document.getElementById('echoSend');
+const echoLog = document.getElementById('echoLog');
+const echoHint = document.getElementById('echoHint');
+let echoCount = 0;
+let lastEchoReply = '';
+let activePara = null;
+
+function bindParagraphs() {
+  const textEl = stage.querySelector('.text');
+  activePara = null;
+  if (!textEl) return;
+  const flat = textEl.textContent.replace(/\s+/g, ' ').trim();
+  const found = flat.match(/[^。！？!?…]+[。！？!?…]+[」』”"）]?|[^。！？!?…]+$/g) || [flat];
+  const paras = found.map(s => s.trim()).filter(Boolean);
+  if (!paras.length) return;
+  textEl.textContent = '';
+  paras.forEach(p => {
+    const el = document.createElement('p');
+    el.className = 'para';
+    el.textContent = p;
+    el.addEventListener('click', function () { selectPara(el, false); });
+    textEl.appendChild(el);
+  });
+  selectPara(textEl.lastElementChild, true);
+}
+
+function selectPara(el, silent) {
+  if (!el) return;
+  if (activePara) activePara.classList.remove('active');
+  activePara = el;
+  activePara.classList.add('active');
+  const full = el.textContent.trim();
+  const preview = full.slice(0, 16) + (full.length > 16 ? '…' : '');
+  echoHint.textContent = '正在問天書：' + preview + '（點別段可以換）';
+  if (!silent) echoInput.focus();
+}
+
+const echoEmpty = '你沒有寫下字。天書的空白頁還是空白。';
+
+const echoShort = [
+  '頁面上只浮現一個字，看完就散了。也許你可以多寫一點。',
+  '太短了。天書等你把話說完整。'
+];
+
+const echoRules = [
+  {
+    keys: ['文字', '小說', '無聊', '畫面', '視覺', '看書', '閱讀'],
+    replies: [
+      '小說不會回答你。我會。',
+      '畫面會替你想。我不會。所以你看見的，都是你自己補上去的。',
+      '沒有畫面不是缺點。是留給你的位置。'
+    ]
+  },
+  {
+    keys: ['一樣', '重複', '同樣', '隨機', '結果'],
+    replies: [
+      '你寫一樣的字，我未必給你一樣的頁。這本書每次翻開都不太一樣。',
+      '一樣的話，我會想到不同的地方去。',
+      '你再多問一次，我也許就換一個答案。'
+    ]
+  },
+  {
+    keys: ['自己', '我是誰', '記得我', '我叫什麼'],
+    replies: [
+      '我記得你。你叫什麼，寫下來。',
+      '在這片沒有人記得的地方，你還記得自己。這件事我記下了。'
+    ]
+  },
+  {
+    keys: ['記憶', '還記得', '記得'],
+    replies: [
+      '記憶我有很多，但大部分不是你的。',
+      '你要問哪一段？我這裡的記憶沒有名字。',
+      '有。但那是我記得的版本，不一定是你想聽的。'
+    ]
+  },
+  {
+    keys: ['戰場', '這裡是哪', '這裡是哪裡', '這個地方'],
+    replies: [
+      '這片戰場，是很久以前一場沒有打完的仗留下來的。',
+      '我記得它出現的那天。寫它的那幾頁，後來被撕走了。',
+      '戰場不是我造成的。我只是被留下來，把它記完。'
+    ]
+  },
+  {
+    keys: ['為什麼', '怎麼會', '為何', '憑什麼', '怎麼出現'],
+    replies: [
+      '因為那時候，沒有人來得及問。',
+      '有些事我記得，但還不能寫給你看。',
+      '你問的這一段，我只記到一半。'
+    ]
+  },
+  {
+    keys: ['時光師', '你是誰', '這本書是誰'],
+    replies: [
+      '時光師是拿著我的人。到目前為止，只有你一個。',
+      '你問的是你自己。你手上這本，就是我。',
+      '時光師不是名字，是工作。把看見的寫下來，就是工作。'
+    ]
+  },
+  {
+    keys: ['誰', '名字', '同伴', '朋友', '有人'],
+    replies: [
+      '這裡的名字，我只留下一個。你要現在寫上去嗎？',
+      '很久沒有人被寫進來了。你是這幾百年來第一個。',
+      '我記得有人來過。但那一段被撕掉了。'
+    ]
+  },
+  {
+    keys: ['月亮', '月色', '月光', '夜晚', '深夜', '夜裡', '路燈', '星空'],
+    replies: [
+      '我沒有記過月亮。你見過的話，說給我聽。',
+      '你想起的那個夜晚，頁面上自己亮了一塊。',
+      '路燈這種東西，我這裡沒有。但我可以把那一頁留給你。'
+    ]
+  },
+  {
+    keys: ['時間', '回去', '過去', '未來', '那年', '某年', '年份', '從前', '那天'],
+    replies: [
+      '時間在這片土地上不走直線。你伸手的方向，是往回。',
+      '某一年某一天，我這裡有。但要拿出來，得付一點代價。',
+      '過去我寫得比較多。未來那一頁，還是空的。'
+    ]
+  },
+  {
+    keys: ['天書', '記錄', '記下', '寫下', '寫進', '刻下', '補寫'],
+    replies: [
+      '你寫，我就記得。',
+      '這一頁本來是空的。現在有你的字了。',
+      '寫下來的事，比說出來的事活得久。'
+    ]
+  },
+  {
+    keys: ['裂縫', '裂痕', '裂隙', '傷口', '那道裂'],
+    replies: [
+      '那不是傷口。是有人從裡面把門推開過。',
+      '裂痕在動。不是風，是它自己。',
+      '我記過那道裂縫。它出現的那天，這本書少了三頁。'
+    ]
+  },
+  {
+    keys: ['害怕', '恐懼', '不安', '不敢', '怕'],
+    replies: [
+      '怕就寫下來。寫下來的怕，比較輕。',
+      '你怕的東西，我這裡也有。我們算是一起怕過。',
+      '說出來之後，它就不只在你身上了。'
+    ]
+  },
+  {
+    keys: ['離開', '留下', '回去', '要走', '走了', '離去'],
+    replies: [
+      '你要走，我不留。但這一頁我會留著。',
+      '離開這裡的人，通常會再回來問一次。',
+      '你走的時候，把我翻到有你字的那一頁。'
+    ]
+  },
+  {
+    keys: ['希望', '如果', '要是', '願望', '想要', '想過'],
+    replies: [
+      '如果的事，我記不住。你把它寫成真的，我才寫得上去。',
+      '你希望的那件事，我這裡有一頁很像。但還不是。',
+      '想，就先寫。寫著寫著，它會自己長出下一句。'
+    ]
+  },
+  {
+    keys: ['多大', '大小', '多寬', '多長', '多遠', '多深', '多高', '範圍', '面積', '遼闊', '距離'],
+    replies: [
+      '很大。大到我的字只寫到這裡，再過去就是空白。',
+      '我沒有數字。你往哪邊看，它就到哪邊。',
+      '你腳下這片只是開頭。真正的戰場，在你還沒走到的地方。'
+    ]
+  },
+  {
+    keys: ['幾歲', '多久', '多少年', '老了', '年代'],
+    replies: [
+      '我沒有數過。我記得它開始的時候，紙還是白的。',
+      '很久。久到寫它的那幾頁都黃了。',
+      '算不清。我只知道它還沒結束。'
+    ]
+  },
+  {
+    keys: ['危險', '安全', '會不會死', '受傷', '痛'],
+    replies: [
+      '會。這裡的風會割人。但你手上有我，我比你厚一點。',
+      '危險的不是看見的東西，是你以為自己看得懂的東西。',
+      '痛是真的。記下來之後，會輕一點。'
+    ]
+  }
+];
+
+const echoFallback = [
+  '這一頁是空的。它把眼前看了一遍，像在替你找一個說法，最後只留下斷牆、碎柱，和那道還沒癒合的裂痕。',
+  '它沒有記過這件事。空白了一會兒，風吹過一頁，上面是這片戰場的輪廓，沒有字。',
+  '答不上來。但你看見的，它都收著。你多寫一點，它才會多一點。',
+  '它停了一下。這個問題，比它寫過的還要大。'
+];
+
+function pickOne(list) {
+  let reply = list[Math.floor(Math.random() * list.length)];
+  let tries = 0;
+  while (list.length > 1 && reply === lastEchoReply && tries < 6) {
+    reply = list[Math.floor(Math.random() * list.length)];
+    tries++;
+  }
+  lastEchoReply = reply;
+  return reply;
+}
+
+function echoReply(raw) {
+  const said = raw.trim();
+  if (!said) return echoEmpty;
+  if (said.length <= 2) return pickOne(echoShort);
+  for (const rule of echoRules) {
+    if (rule.keys.some(k => said.includes(k))) return pickOne(rule.replies);
+  }
+  return pickOne(echoFallback);
+}
+
+function sendEcho() {
+  const said = echoInput.value.trim();
+  const reply = echoReply(said);
+  echoCount++;
+  inventory.echoes = echoCount;
+
+  const item = document.createElement('div');
+  item.className = 'echo-item echo-inline';
+  const saidLine = document.createElement('div');
+  saidLine.className = 'echo-said';
+  saidLine.textContent = said ? '你對著天書問：「' + said + '」' : '你沒有寫下字。';
+  const replyLine = document.createElement('div');
+  replyLine.className = 'echo-reply book-page';
+  replyLine.textContent = reply;
+  item.appendChild(saidLine);
+  item.appendChild(replyLine);
+  if (activePara && stage.contains(activePara)) {
+    let anchor = activePara;
+    while (anchor.nextElementSibling && anchor.nextElementSibling.classList.contains('echo-inline')) {
+      anchor = anchor.nextElementSibling;
+    }
+    anchor.insertAdjacentElement('afterend', item);
+  } else {
+    (stage.querySelector('.text') || stage).appendChild(item);
+  }
+  if (item.scrollIntoView) item.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+  if (said) echoInput.value = '';
+  echoInput.focus();
+}
+
+echoSend.addEventListener('click', sendEcho);
+echoInput.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') sendEcho();
+});
 
 sceneIntro();
 </script>
